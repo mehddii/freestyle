@@ -5,10 +5,13 @@
 #include <getopt.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <bits/time.h>
 #include <stdlib.h>
 #include <time.h>
+#include <wayland-server-core.h>
+#include <wayland-util.h>
 #include <wlr/render/allocator.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_subcompositor.h>
@@ -88,6 +91,73 @@ static void react_on_new_output(struct wl_listener *listener, void *data) {
                                      scene_output);
 }
 
+static void map_request(struct wl_listener *listener, void *data) {
+  
+}
+
+static void unmap_request(struct wl_listener *listener, void *data) {
+  
+}
+
+static void commit_request(struct wl_listener *listener, void *data) {
+  struct fstl_toplevel *toplevel = wl_container_of(listener, toplevel, commit);
+
+  if (toplevel->toplevel->base->initial_commit) {
+    wlr_xdg_toplevel_set_size(toplevel->toplevel, 0, 0);
+  }
+}
+
+static void request_move_event(struct wl_listener *listener, void *data) {
+  
+}
+
+static void request_resize_event(struct wl_listener *listener, void *data) {
+  
+}
+
+static void request_maximize_event(struct wl_listener *listener, void *data) {
+  
+}
+
+static void request_fullscreen_event(struct wl_listener *listener, void *data) {
+  
+}
+
+static void react_to_new_top_level(struct wl_listener *listener, void *data) {
+  struct fstl_server *server = wl_container_of(listener, server, new_toplevel);
+  struct wlr_xdg_toplevel *toplevel = data;
+
+  struct fstl_toplevel *fstl_toplevel = calloc(1, sizeof(*fstl_toplevel));
+  fstl_toplevel->server = server;
+  fstl_toplevel->toplevel = toplevel;
+  fstl_toplevel->scene_tree = wlr_scene_xdg_surface_create(&server->scene->tree, toplevel->base);
+  fstl_toplevel->scene_tree->node.data = fstl_toplevel;
+  toplevel->base->data = fstl_toplevel->scene_tree;
+
+
+  fstl_toplevel->map.notify = map_request;
+  wl_signal_add(&toplevel->base->surface->events.map, &fstl_toplevel->map);
+  fstl_toplevel->unmap.notify = unmap_request;
+  wl_signal_add(&toplevel->base->surface->events.unmap, &fstl_toplevel->unmap);
+  fstl_toplevel->commit.notify = commit_request;
+  wl_signal_add(&toplevel->base->surface->events.commit, &fstl_toplevel->commit);
+
+  fstl_toplevel->request_move.notify = request_move_event;
+  wl_signal_add(&toplevel->events.request_move, &fstl_toplevel->request_move);
+  fstl_toplevel->request_resize.notify = request_resize_event;
+  wl_signal_add(&toplevel->events.request_resize, &fstl_toplevel->request_resize);
+  fstl_toplevel->request_maximize.notify = request_maximize_event;
+  wl_signal_add(&toplevel->events.request_maximize, &fstl_toplevel->request_maximize);
+  fstl_toplevel->request_fullscreen.notify = request_fullscreen_event;
+  wl_signal_add(&toplevel->events.request_fullscreen, &fstl_toplevel->request_fullscreen);
+}
+
+static void react_to_new_popup(struct wl_listener *listener, void *data) {
+  struct fstl_server *server = wl_container_of(listener, server, new_popup);
+
+
+}
+
 // static void scene_new_notify(struct wl_listener *listener, void *data);
 // static void scene_destroy_notify(struct wl_listener *listener, void *data);
 
@@ -149,6 +219,13 @@ int main(int argc, char *argv[]) {
 
 	server.scene = wlr_scene_create();
 	server.scene_layout = wlr_scene_attach_output_layout(server.scene, server.layout);
+
+	wl_list_init(&server.toplevels);
+	server.xdg_shell = wlr_xdg_shell_create(server.wl_display, 3);
+	server.new_toplevel.notify = react_to_new_top_level;  
+	wl_signal_add(&server.xdg_shell->events.new_toplevel, &server.new_toplevel);
+	server.new_popup.notify = react_to_new_popup;
+	wl_signal_add(&server.xdg_shell->events.new_popup, &server.new_popup);
 
 	const char *socket = wl_display_add_socket_auto(server.wl_display);
   if (!socket) {
